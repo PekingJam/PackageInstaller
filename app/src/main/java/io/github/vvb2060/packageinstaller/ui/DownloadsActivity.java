@@ -20,6 +20,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -60,6 +61,19 @@ public class DownloadsActivity extends FragmentActivity {
     private boolean probing;
     private TextView addButton;
 
+    private TextView title;
+    private TextView selectButton;
+    private View selectionBar;
+    private TextView selectAllButton;
+    private TextView deleteSelectedButton;
+
+    /** 批量选择模式：点标题栏「选择」或长按任意任务进入。 */
+    private boolean selecting;
+    private final Set<String> selected = new HashSet<>();
+    private final Map<String, View> rowsByKey = new HashMap<>();
+    private List<DownloadTask> shownTasks = new ArrayList<>();
+    private List<ResumableDownload.Pending> shownOrphans = new ArrayList<>();
+
     private ScrollView scroll;
     private final Map<String, View> rowsById = new HashMap<>();
     private final Map<String, Drawable> iconCache = new HashMap<>();
@@ -86,7 +100,34 @@ public class DownloadsActivity extends FragmentActivity {
         setupInsets();
         container = findViewById(R.id.download_list);
         empty = findViewById(R.id.download_empty);
-        findViewById(R.id.btn_back).setOnClickListener(v -> finish());
+        title = findViewById(R.id.downloads_title);
+        selectButton = findViewById(R.id.downloads_select);
+        selectionBar = findViewById(R.id.download_select_bar);
+        selectAllButton = findViewById(R.id.download_select_all);
+        deleteSelectedButton = findViewById(R.id.download_select_delete);
+
+        findViewById(R.id.btn_back).setOnClickListener(v -> {
+            if (selecting) exitSelection();
+            else finish();
+        });
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (selecting) {
+                    exitSelection();
+                } else {
+                    setEnabled(false);
+                    getOnBackPressedDispatcher().onBackPressed();
+                }
+            }
+        });
+        selectButton.setOnClickListener(v -> {
+            if (selecting) exitSelection();
+            else enterSelection(null);
+        });
+        selectAllButton.setOnClickListener(v -> toggleSelectAll());
+        deleteSelectedButton.setOnClickListener(v -> confirmDeleteSelected());
+
         scroll = findViewById(R.id.download_scroll);
         input = findViewById(R.id.download_input);
         addButton = findViewById(R.id.download_add);
@@ -299,6 +340,16 @@ public class DownloadsActivity extends FragmentActivity {
     }
 
     private void render(List<DownloadTask> tasks, List<ResumableDownload.Pending> pending) {
+        // 缓存里还有 .part 但没有记录的（例如安装包下载中断），也算未完成
+        var known = new java.util.HashSet<String>();
+        for (var task : tasks) known.add(task.url);
+        var orphans = new ArrayList<ResumableDownload.Pending>();
+        for (var item : pending) {
+            if (!known.contains(item.url)) orphans.add(item);
+        }
+        shownTasks = new ArrayList<>(tasks);
+        shownOrphans = orphans;
+
         var signature = signature(tasks, pending);
         if (signature.equals(lastSignature)) {
             // 结构没变（还在下载中），只就地更新进度文字，不重建视图
@@ -313,6 +364,7 @@ public class DownloadsActivity extends FragmentActivity {
         }
         lastSignature = signature;
         rowsById.clear();
+        rowsByKey.clear();
         existsCache.clear();
         var scrollY = scroll == null ? 0 : scroll.getScrollY();
         container.removeAllViews();
@@ -328,14 +380,6 @@ public class DownloadsActivity extends FragmentActivity {
             }
         }
 
-        // 缓存里还有 .part 但没有记录的（例如安装包下载中断），也算未完成
-        var known = new java.util.HashSet<String>();
-        for (var task : tasks) known.add(task.url);
-        var orphans = new ArrayList<ResumableDownload.Pending>();
-        for (var item : pending) {
-            if (!known.contains(item.url)) orphans.add(item);
-        }
-
         var total = active.size() + unfinished.size() + done.size() + orphans.size();
         empty.setVisibility(total == 0 ? View.VISIBLE : View.GONE);
 
@@ -344,6 +388,9 @@ public class DownloadsActivity extends FragmentActivity {
         addSection(R.string.downloads_section_unfinished, unfinished);
         for (var item : orphans) addOrphan(item);
         addSection(R.string.downloads_section_done, done);
+
+        if (selecting && total == 0) exitSelection();
+        applySelectionUi();
 
         if (scroll != null) {
             main.post(() -> scroll.scrollTo(0, Math.min(scrollY, scroll.getChildAt(0) == null
@@ -397,9 +444,13 @@ public class DownloadsActivity extends FragmentActivity {
         applyProgress((android.widget.ProgressBar) row.findViewById(R.id.download_progress), task);
         applyIcon(row, task);
         rowsById.put(task.id, row);
+        rowsByKey.put(task.id, row);
 
         // 一律两个按钮：查看详情 + 删除（下载中的第二格换成暂停）。打开 / 继续 / 取消都在详情里
-        row.findViewById(R.id.download_detail).setOnClickListener(v -> showDetail(task));
+        row.findViewById(R.id.download_detail).setOnClickListener(v -> {
+            if (selecting) toggleSelection(task.id);
+            else showDetail(task);
+        });
         var secondary = (TextView) row.findViewById(R.id.download_delete);
         if (bucket(task, System.currentTimeMillis()) == BUCKET_ACTIVE) {
             secondary.setText(R.string.download_pause);
@@ -408,7 +459,17 @@ public class DownloadsActivity extends FragmentActivity {
             secondary.setText(R.string.download_delete);
             secondary.setOnClickListener(v -> confirmDelete(task));
         }
-        row.setOnClickListener(v -> showDetail(task));
+        row.setOnClickListener(v -> {
+            if (selecting) toggleSelection(task.id);
+            else showDetail(task);
+        });
+        // 长按任意任务直接进入批量选择，并选中这一条
+        row.setOnLongClickListener(v -> {
+            if (selecting) return false;
+            enterSelection(task.id);
+            return true;
+        });
+        bindSelection(row, selected.contains(task.id));
         container.addView(row);
     }
 
@@ -677,13 +738,216 @@ public class DownloadsActivity extends FragmentActivity {
             DownloadProbe.mimeFromName(item.label), DownloadTask.STATE_FAILED);
         task.downloaded = item.downloaded;
         applyIcon(row, task);
-        row.findViewById(R.id.download_detail).setOnClickListener(v -> showDetail(task));
+        var key = orphanKey(item.url);
+        rowsByKey.put(key, row);
+        row.findViewById(R.id.download_detail).setOnClickListener(v -> {
+            if (selecting) toggleSelection(key);
+            else showDetail(task);
+        });
         row.findViewById(R.id.download_delete).setOnClickListener(v -> executor.execute(() -> {
             ResumableDownload.delete(this, item.url);
             main.post(this::reload);
         }));
-        row.setOnClickListener(v -> showDetail(task));
+        row.setOnClickListener(v -> {
+            if (selecting) toggleSelection(key);
+            else showDetail(task);
+        });
+        row.setOnLongClickListener(v -> {
+            if (selecting) return false;
+            enterSelection(key);
+            return true;
+        });
+        bindSelection(row, selected.contains(key));
         container.addView(row);
+    }
+
+    private static String orphanKey(String url) {
+        return "p:" + url;
+    }
+
+    /** 进入批量选择；key 不为空时顺带选中这一条（长按进入）。 */
+    private void enterSelection(String key) {
+        selecting = true;
+        selected.clear();
+        if (key != null) selected.add(key);
+        bindAllRows();
+        applySelectionUi();
+    }
+
+    private void exitSelection() {
+        selecting = false;
+        selected.clear();
+        bindAllRows();
+        applySelectionUi();
+    }
+
+    private void toggleSelection(String key) {
+        if (!selecting) return;
+        if (!selected.remove(key)) selected.add(key);
+        var row = rowsByKey.get(key);
+        if (row != null) bindSelection(row, selected.contains(key));
+        applySelectionUi();
+    }
+
+    /** 全选 / 取消全选，包含缓存里还有 .part 的孤儿任务。 */
+    private void toggleSelectAll() {
+        var all = allKeys();
+        if (!all.isEmpty() && selected.containsAll(all)) selected.clear();
+        else selected.addAll(all);
+        bindAllRows();
+        applySelectionUi();
+    }
+
+    private void bindAllRows() {
+        for (var entry : rowsByKey.entrySet()) {
+            bindSelection(entry.getValue(), selected.contains(entry.getKey()));
+        }
+    }
+
+    /** 选择模式下：左侧显示勾选圈，选中整行换底色，右侧两个按钮先收起；退出时还原。 */
+    private void bindSelection(View row, boolean checked) {
+        var check = (ImageView) row.findViewById(R.id.download_check);
+        if (check != null) {
+            check.setVisibility(selecting ? View.VISIBLE : View.GONE);
+            if (selecting) {
+                check.setImageResource(checked ? R.drawable.ic_check_circle
+                    : R.drawable.ic_circle_outline);
+                check.setImageTintList(ColorStateList.valueOf(
+                    getColor(checked ? R.color.ui_primary : R.color.ui_outline)));
+            }
+        }
+        row.setBackgroundResource(selecting && checked
+            ? R.drawable.bg_card_selected : R.drawable.bg_card);
+        var actions = row.findViewById(R.id.download_actions);
+        if (actions != null) actions.setVisibility(selecting ? View.GONE : View.VISIBLE);
+    }
+
+    /** 列表里所有可选项的 key：任务 id，孤儿任务用 p:url。 */
+    private Set<String> allKeys() {
+        var keys = new HashSet<String>();
+        for (var task : shownTasks) keys.add(task.id);
+        for (var item : shownOrphans) keys.add(orphanKey(item.url));
+        return keys;
+    }
+
+    private void applySelectionUi() {
+        // 任务被别处删掉时，顺手把失效的选择项清掉
+        selected.retainAll(allKeys());
+        var count = selected.size();
+        if (title != null) {
+            title.setText(selecting
+                ? getString(R.string.downloads_selected_title, count)
+                : getString(R.string.downloads_title));
+        }
+        if (selectButton != null) {
+            selectButton.setText(selecting
+                ? R.string.downloads_select_done : R.string.downloads_select);
+            selectButton.setVisibility(selecting || !rowsByKey.isEmpty()
+                ? View.VISIBLE : View.GONE);
+        }
+        if (selectionBar != null) {
+            selectionBar.setVisibility(selecting ? View.VISIBLE : View.GONE);
+        }
+        if (selectAllButton != null) {
+            var all = allKeys();
+            selectAllButton.setText(!all.isEmpty() && selected.containsAll(all)
+                ? R.string.downloads_select_none : R.string.downloads_select_all);
+        }
+        if (deleteSelectedButton != null) {
+            deleteSelectedButton.setEnabled(count > 0);
+            deleteSelectedButton.setAlpha(count > 0 ? 1f : 0.45f);
+            deleteSelectedButton.setText(count > 0
+                ? getString(R.string.downloads_delete_count, count)
+                : getString(R.string.downloads_delete_selected));
+        }
+    }
+
+    /** 批量删除确认：和单条删除一样，问清要不要连 Download 里的文件一起删。 */
+    private void confirmDeleteSelected() {
+        var tasks = new ArrayList<DownloadTask>();
+        for (var task : shownTasks) {
+            if (selected.contains(task.id)) tasks.add(task);
+        }
+        var orphans = new ArrayList<ResumableDownload.Pending>();
+        for (var item : shownOrphans) {
+            if (selected.contains(orphanKey(item.url))) orphans.add(item);
+        }
+        if (tasks.isEmpty() && orphans.isEmpty()) return;
+
+        var now = System.currentTimeMillis();
+        var doneFiles = 0;
+        var active = 0;
+        for (var task : tasks) {
+            if (DownloadTask.STATE_DONE.equals(task.state)) {
+                if (!task.isInstall() && task.target != null) doneFiles++;
+            }
+            if (bucket(task, now) == BUCKET_ACTIVE) active++;
+        }
+        var count = tasks.size() + orphans.size();
+
+        var dialog = CardDialog.create(this);
+        dialog.icon(R.drawable.ic_trash)
+            .title(getString(R.string.delete_tasks_title, count));
+        var message = new StringBuilder(getString(doneFiles > 0
+            ? R.string.delete_tasks_msg_file : R.string.delete_tasks_msg_record, doneFiles));
+        if (active > 0) {
+            message.append('\n').append(getString(R.string.delete_tasks_msg_active, active));
+        }
+        dialog.message(message.toString());
+        dialog.button(getString(android.R.string.cancel), R.style.Button_Pill_Outline,
+            v -> dialog.dismiss());
+        dialog.button(getString(R.string.delete_task_only), R.style.Button_Pill_Tonal, v -> {
+            dialog.dismiss();
+            deleteSelectedTasks(tasks, orphans, false);
+        });
+        if (doneFiles > 0 || active > 0) {
+            dialog.button(getString(doneFiles > 0
+                    ? R.string.delete_task_and_file : R.string.delete_task_and_rest),
+                R.style.Button_Pill_Danger, v -> {
+                dialog.dismiss();
+                deleteSelectedTasks(tasks, orphans, true);
+            });
+        }
+        dialog.show();
+    }
+
+    /**
+     * 批量删除：进行中的先让服务停下，未完成的清掉 .part，
+     * 有文件的按需删文件，最后一次性重写任务记录。
+     */
+    private void deleteSelectedTasks(List<DownloadTask> tasks,
+                                     List<ResumableDownload.Pending> orphans,
+                                     boolean withFile) {
+        var count = tasks.size() + orphans.size();
+        var now = System.currentTimeMillis();
+        executor.execute(() -> {
+            var ids = new HashSet<String>();
+            for (var task : tasks) {
+                ids.add(task.id);
+                if (bucket(task, now) == BUCKET_ACTIVE) {
+                    if (task.isInstall()) InstallService.requestCancel();
+                    else DownloadService.requestCancel();
+                }
+                if (!DownloadTask.STATE_DONE.equals(task.state)) {
+                    ResumableDownload.delete(this, task.url);
+                } else if (withFile && !task.isInstall() && task.target != null) {
+                    try {
+                        getContentResolver().delete(Uri.parse(task.target), null, null);
+                    } catch (RuntimeException ignored) {
+                    }
+                }
+            }
+            for (var item : orphans) {
+                ResumableDownload.delete(this, item.url);
+            }
+            DownloadTask.removeAll(this, ids);
+            main.post(() -> {
+                if (isDestroyed()) return;
+                exitSelection();
+                reload();
+                toast(getString(R.string.downloads_deleted, count));
+            });
+        });
     }
 
     private void resume(DownloadTask task) {
@@ -815,6 +1079,10 @@ public class DownloadsActivity extends FragmentActivity {
 
     private void toast(int resId) {
         Toast.makeText(this, resId, Toast.LENGTH_SHORT).show();
+    }
+
+    private void toast(String text) {
+        Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
     }
 
     private int dp(int value) {

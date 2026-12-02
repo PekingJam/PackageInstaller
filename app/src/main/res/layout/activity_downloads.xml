@@ -27,6 +27,7 @@
             android:tint="@color/ui_on_surface" />
 
         <TextView
+            android:id="@+id/downloads_title"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
@@ -35,6 +36,19 @@
             android:text="@string/downloads_title"
             android:textColor="@color/ui_on_surface"
             android:textSize="21sp" />
+
+        <TextView
+            android:id="@+id/downloads_select"
+            style="@style/Button.Pill.Outline"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingStart="14dp"
+            android:paddingTop="7dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="7dp"
+            android:text="@string/downloads_select"
+            android:textSize="12.5sp"
+            android:visibility="gone" />
 
     </LinearLayout>
 
@@ -124,4 +138,47 @@
                 android:orientation="vertical" />
         </LinearLayout>
     </ScrollView>
+
+    <!-- 批量选择时才出现：全选 / 删除已选 -->
+    <LinearLayout
+        android:id="@+id/download_select_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="12dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/download_select_all"
+            style="@style/Button.Pill.Outline"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingStart="16dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="8dp"
+            android:text="@string/downloads_select_all"
+            android:textSize="12.5sp" />
+
+        <Space
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/download_select_delete"
+            style="@style/Button.Pill.Danger"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingStart="16dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="8dp"
+            android:text="@string/downloads_delete_selected"
+            android:textSize="12.5sp" />
+    </LinearLayout>
 </LinearLayout>

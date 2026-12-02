@@ -212,6 +212,16 @@ public final class DownloadTask {
         }
     }
 
+    /** 批量删除：一次读写文件，避免选中十几条时反复重写同一个 JSON。 */
+    public static void removeAll(Context context, java.util.Collection<String> ids) {
+        if (ids == null || ids.isEmpty()) return;
+        synchronized (LOCK) {
+            var list = all(context);
+            list.removeIf(item -> ids.contains(item.id));
+            write(context, list);
+        }
+    }
+
     public static String idOf(String url) {
         try {
             var digest = java.security.MessageDigest.getInstance("SHA-256")
