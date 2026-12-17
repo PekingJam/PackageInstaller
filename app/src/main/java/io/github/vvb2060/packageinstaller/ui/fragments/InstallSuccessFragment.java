@@ -22,10 +22,8 @@ public final class InstallSuccessFragment extends BaseDialogFragment {
 
         card.button(getString(R.string.done), R.style.Button_Pill_Outline, v -> finish());
         if (mDialogData.startIntent != null) {
-            card.button(getString(R.string.launch), R.style.Button_Pill, v -> {
-                startActivitySafe(mDialogData.startIntent, mDialogData.safeMode);
-                finish();
-            });
+            card.button(getString(R.string.launch), R.style.Button_Pill,
+                v -> launchAndFinish(mDialogData.startIntent, mDialogData.safeMode));
         }
     }
 }
