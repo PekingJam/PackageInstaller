@@ -59,6 +59,18 @@
             android:label="@string/downloads_title" />
 
         <activity
+            android:name=".ui.DevicesActivity"
+            android:exported="false"
+            android:label="@string/remote_devices_title" />
+
+        <activity
+            android:name=".ui.RemoteInstallActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="false"
+            android:label="@string/remote_install_title"
+            android:theme="@style/Theme.AlertDialogActivity" />
+
+        <activity
             android:name=".ui.InstallLaunch"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:exported="true"

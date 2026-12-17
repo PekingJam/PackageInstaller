@@ -132,6 +132,12 @@ public final class CardDialog {
         return button;
     }
 
+    /** 弹窗要换一组按钮时先清空，避免旧按钮叠着不消失。 */
+    public CardDialog clearButtons() {
+        buttons.removeAllViews();
+        return this;
+    }
+
     public void show() {
         dialog.show();
         constrainHeight();

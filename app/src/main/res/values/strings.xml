@@ -278,4 +278,47 @@
     <string name="update_started">Downloading the new version, install will follow</string>
     <string name="update_failed">Update check failed: %1$s</string>
     <string name="move_to_background">Run in background</string>
+
+    <!-- Remote devices / WiFi ADB install -->
+    <string name="install_target_title">Install to</string>
+    <string name="install_target_hint">Pick this phone, or install over WiFi ADB to a TV</string>
+    <string name="install_target_local">This phone</string>
+    <string name="install_target_local_desc">Silent install</string>
+    <string name="remote_devices_title">Remote devices</string>
+    <string name="remote_devices_hint">Keep the TV and phone on the same Wi-Fi and enable wireless debugging (ADB over network, usually port 5555) on the TV. The first connection asks you to allow USB debugging on the TV.</string>
+    <string name="remote_devices_manage">Manage devices</string>
+    <string name="remote_device_add">Add device</string>
+    <string name="remote_device_empty">No devices yet. Tap &quot;Add device&quot; below.</string>
+    <string name="remote_device_alias">Alias</string>
+    <string name="remote_device_alias_hint">e.g. Living room TV</string>
+    <string name="remote_device_address">Address</string>
+    <string name="remote_device_address_hint">192.168.0.123:5555</string>
+    <string name="remote_device_address_invalid">Invalid address, expected 192.168.0.123:5555</string>
+    <string name="remote_device_test">Test</string>
+    <string name="remote_device_edit">Edit</string>
+    <string name="remote_device_delete">Delete</string>
+    <string name="remote_device_delete_title">Delete device?</string>
+    <string name="remote_device_delete_msg">Remove &quot;%1$s&quot;? Apps already installed on the TV are not affected.</string>
+    <string name="remote_device_save">Save</string>
+    <string name="remote_device_saved">Saved</string>
+    <string name="remote_device_deleted">Deleted</string>
+    <string name="remote_device_testing">Connecting to %1$s…</string>
+    <string name="remote_device_test_ok">Connected\n%1$s</string>
+    <string name="remote_device_test_failed">Connection failed: %1$s</string>
+    <string name="remote_device_not_found">Device not found, it may have been deleted</string>
+    <string name="remote_install_title">Remote install</string>
+    <string name="remote_install_target">Install to %1$s (%2$s)</string>
+    <string name="remote_install_connecting">Connecting to %1$s…</string>
+    <string name="remote_install_wait_approve">Waiting for &quot;Allow USB debugging&quot; on the TV…</string>
+    <string name="remote_install_transfer">Transferring… %1$d%%</string>
+    <string name="remote_install_installing">Installing…</string>
+    <string name="remote_install_success">Installed on %1$s</string>
+    <string name="remote_install_failed">Install failed: %1$s</string>
+    <string name="remote_install_parsing">Reading package…</string>
+    <string name="remote_install_confirm">The package will be pushed to the TV and installed there.</string>
+    <string name="remote_install_split_hint">This is a split package; all splits are pushed together.</string>
+    <string name="remote_install_done">Done</string>
+    <string name="remote_install_retry">Retry</string>
+    <string name="remote_install_cancel">Cancel</string>
+    <string name="remote_install_no_device">Device not found, it may have been deleted</string>
 </resources>

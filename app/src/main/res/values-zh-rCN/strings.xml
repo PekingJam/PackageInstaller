@@ -278,4 +278,47 @@
     <string name="update_started">已开始下载新版本，下完自动安装</string>
     <string name="update_failed">检查更新失败：%1$s</string>
     <string name="move_to_background">转后台</string>
+
+    <!-- 远程设备 / WiFi ADB 安装 -->
+    <string name="install_target_title">安装到</string>
+    <string name="install_target_hint">选择这台手机，或通过 WiFi ADB 装到电视</string>
+    <string name="install_target_local">本机（这台手机）</string>
+    <string name="install_target_local_desc">静默安装</string>
+    <string name="remote_devices_title">远程设备</string>
+    <string name="remote_devices_hint">电视和手机连同一个 Wi-Fi，在电视上打开开发者选项里的「无线调试 / ADB 网络调试」，端口一般是 5555。首次连接要在电视上点「允许 USB 调试」。</string>
+    <string name="remote_devices_manage">管理设备</string>
+    <string name="remote_device_add">添加设备</string>
+    <string name="remote_device_empty">还没有设备，点下面「添加设备」</string>
+    <string name="remote_device_alias">别名</string>
+    <string name="remote_device_alias_hint">例如：客厅电视</string>
+    <string name="remote_device_address">地址</string>
+    <string name="remote_device_address_hint">192.168.0.123:5555</string>
+    <string name="remote_device_address_invalid">地址格式不对，示例：192.168.0.123:5555</string>
+    <string name="remote_device_test">测试连接</string>
+    <string name="remote_device_edit">编辑</string>
+    <string name="remote_device_delete">删除</string>
+    <string name="remote_device_delete_title">删除设备？</string>
+    <string name="remote_device_delete_msg">移除「%1$s」？电视上已安装的应用不受影响。</string>
+    <string name="remote_device_save">保存</string>
+    <string name="remote_device_saved">已保存</string>
+    <string name="remote_device_deleted">已删除</string>
+    <string name="remote_device_testing">正在连接 %1$s…</string>
+    <string name="remote_device_test_ok">连接成功\n%1$s</string>
+    <string name="remote_device_test_failed">连接失败：%1$s</string>
+    <string name="remote_device_not_found">设备不存在，可能已被删除</string>
+    <string name="remote_install_title">远程安装</string>
+    <string name="remote_install_target">安装到 %1$s（%2$s）</string>
+    <string name="remote_install_connecting">正在连接 %1$s…</string>
+    <string name="remote_install_wait_approve">等待电视上点「允许 USB 调试」…</string>
+    <string name="remote_install_transfer">正在传输… %1$d%%</string>
+    <string name="remote_install_installing">正在安装…</string>
+    <string name="remote_install_success">已安装到 %1$s</string>
+    <string name="remote_install_failed">安装失败：%1$s</string>
+    <string name="remote_install_parsing">正在读取安装包…</string>
+    <string name="remote_install_confirm">确认后会把安装包推送到电视并安装，电视上不会弹确认框。</string>
+    <string name="remote_install_split_hint">这是拆分安装包，会一起推送。</string>
+    <string name="remote_install_done">完成</string>
+    <string name="remote_install_retry">重试</string>
+    <string name="remote_install_cancel">取消</string>
+    <string name="remote_install_no_device">找不到这台设备，可能已被删除</string>
 </resources>

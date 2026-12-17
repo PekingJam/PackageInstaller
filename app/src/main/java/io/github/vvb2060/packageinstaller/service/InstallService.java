@@ -24,6 +24,8 @@ import io.github.vvb2060.packageinstaller.R;
 import io.github.vvb2060.packageinstaller.apk.ZipParser;
 import io.github.vvb2060.packageinstaller.core.InstallRunner;
 import io.github.vvb2060.packageinstaller.core.Privilege;
+import io.github.vvb2060.packageinstaller.core.RemoteDevices;
+import io.github.vvb2060.packageinstaller.core.RemoteInstaller;
 import io.github.vvb2060.packageinstaller.datamodel.DataSource;
 import io.github.vvb2060.packageinstaller.datamodel.DownloadProbe;
 import io.github.vvb2060.packageinstaller.datamodel.DownloadTask;
@@ -52,6 +54,17 @@ public class InstallService extends Service {
     public static final String EXTRA_SET_INSTALLER = "set_installer";
     public static final String EXTRA_FULL = "full";
     public static final String EXTRA_TEMP = "temp";
+    /** 走 WiFi ADB 装到电视时带上的设备 id。 */
+    public static final String EXTRA_DEVICE_ID = "device_id";
+
+    /** 远程安装的进度回显，装到一半 Activity 还在前台时用它更新弹窗。 */
+    public interface RemoteObserver {
+        void onStatus(String text, int percent);
+
+        void onResult(boolean success, String message);
+    }
+
+    public static volatile RemoteObserver remoteObserver;
 
     public static final String ACTION_DISMISS = "io.github.vvb2060.packageinstaller.DISMISS";
     public static final String ACTION_CANCEL = "io.github.vvb2060.packageinstaller.CANCEL";
@@ -83,6 +96,17 @@ public class InstallService extends Service {
             .putExtra(EXTRA_URI, url)
             .putExtra(EXTRA_LABEL, label)
             .putExtra(EXTRA_SET_INSTALLER, true)
+            .putExtra(EXTRA_FULL, true)
+            .putExtra(EXTRA_TEMP, true));
+    }
+
+    /** 通过 WiFi ADB 装到指定电视。 */
+    public static void startRemote(Context context, String uri, String deviceId, String label) {
+        start(context, new Intent(context, InstallService.class)
+            .putExtra(EXTRA_URI, uri)
+            .putExtra(EXTRA_LABEL, label)
+            .putExtra(EXTRA_DEVICE_ID, deviceId)
+            .putExtra(EXTRA_SET_INSTALLER, false)
             .putExtra(EXTRA_FULL, true)
             .putExtra(EXTRA_TEMP, true));
     }
@@ -212,6 +236,12 @@ public class InstallService extends Service {
             }
             updateProgress(getString(R.string.notify_installing), name, -1, null);
 
+            var deviceId = intent.getStringExtra(EXTRA_DEVICE_ID);
+            if (deviceId != null) {
+                installRemote(deviceId, parser, name, startId, taskId, temporary ? path : null);
+                return;
+            }
+
             var full = intent.getBooleanExtra(EXTRA_FULL, true);
             if (!apk.isSplit()) full = true;
 
@@ -244,7 +274,7 @@ public class InstallService extends Service {
                             DownloadTask.setState(InstallService.this, taskId,
                                 DownloadTask.STATE_DONE, null, null, -1, -1);
                         }
-                        notifySuccess(name, apk.packageName);
+                        notifySuccess(name, apk.packageName, null);
                         finish(startId);
                     }
 
@@ -287,6 +317,92 @@ public class InstallService extends Service {
         }
     }
 
+    /** 走 WiFi ADB：连电视 → 推包 → pm install，进度写进通知栏。 */
+    private void installRemote(String deviceId, ZipParser parser, String name,
+                               int startId, String taskId, String tempPath) {
+        var device = RemoteDevices.get(this, deviceId);
+        if (device == null) {
+            var reason = getString(R.string.remote_device_not_found);
+            if (taskId != null) {
+                DownloadTask.setState(this, taskId, DownloadTask.STATE_FAILED, null, reason, -1, -1);
+            }
+            notifyFailure(name, reason, null, null);
+            notifyObserverResult(false, reason);
+            finish(startId);
+            return;
+        }
+        try {
+            updateProgress(getString(R.string.remote_install_connecting, device.address()),
+                name, -1, device.alias);
+            RemoteInstaller.install(this, device, parser,
+                new RemoteInstaller.Status() {
+                    @Override
+                    public void onWaitingApproval() {
+                        var text = getString(R.string.remote_install_wait_approve);
+                        updateProgress(text, name, -1, device.alias);
+                        notifyObserverStatus(text);
+                    }
+
+                    @Override
+                    public void onInstalling() {
+                        updateProgress(getString(R.string.notify_installing), name, -1,
+                            device.alias);
+                        notifyObserverStatus(getString(R.string.remote_install_installing));
+                    }
+                },
+                percent -> {
+                    updateProgress(getString(R.string.notify_installing), name, percent,
+                        device.alias);
+                    notifyObserverProgress(percent);
+                });
+            RemoteDevices.touch(this, device.id);
+            if (taskId != null) {
+                DownloadTask.setState(this, taskId, DownloadTask.STATE_DONE, null, null, -1, -1);
+            }
+            if (tempPath != null) deleteQuietly(tempPath);
+            notifySuccess(name, null, device.alias);
+            notifyObserverResult(true, "");
+            finish(startId);
+        } catch (Throwable e) {
+            Log.e(TAG, "remote install failed", e);
+            var reason = e.getMessage() == null ? e.toString() : e.getMessage();
+            if (taskId != null) {
+                DownloadTask.setState(this, taskId, DownloadTask.STATE_FAILED, null, reason,
+                    -1, -1);
+            }
+            notifyFailure(name, reason, null, null);
+            notifyObserverResult(false, reason);
+            finish(startId);
+        }
+    }
+
+    private void notifyObserverStatus(String text) {
+        var observer = remoteObserver;
+        if (observer == null) return;
+        try {
+            observer.onStatus(text, -1);
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    private void notifyObserverResult(boolean success, String message) {
+        var observer = remoteObserver;
+        if (observer == null) return;
+        try {
+            observer.onResult(success, message);
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    private void notifyObserverProgress(int percent) {
+        var observer = remoteObserver;
+        if (observer == null) return;
+        try {
+            observer.onStatus(null, percent);
+        } catch (RuntimeException ignored) {
+        }
+    }
+
     private void updateProgress(String title, String label, int percent, String detail) {
         var manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (manager != null) {
@@ -326,7 +442,7 @@ public class InstallService extends Service {
         return builder.build();
     }
 
-    private void notifySuccess(String label, String packageName) {
+    private void notifySuccess(String label, String packageName, String deviceAlias) {
         var manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (manager == null) return;
         manager.cancel(PROGRESS_ID);
@@ -334,10 +450,12 @@ public class InstallService extends Service {
         var builder = new Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_notification)
             .setContentTitle(getString(R.string.notify_success_title))
-            .setContentText(label)
+            .setContentText(deviceAlias == null ? label : label + " → " + deviceAlias)
             .setAutoCancel(true);
 
-        var open = getPackageManager().getLaunchIntentForPackage(packageName);
+        // 装到电视上的应用本机打不开，不要给「打开」按钮
+        var open = deviceAlias == null && packageName != null
+            ? getPackageManager().getLaunchIntentForPackage(packageName) : null;
         if (open != null) {
             open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             var openIntent = PendingIntent.getActivity(this, 1, open,

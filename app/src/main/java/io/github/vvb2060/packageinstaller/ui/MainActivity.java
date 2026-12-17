@@ -38,6 +38,7 @@ import io.github.vvb2060.packageinstaller.App;
 import io.github.vvb2060.packageinstaller.BuildConfig;
 import io.github.vvb2060.packageinstaller.R;
 import io.github.vvb2060.packageinstaller.core.Privilege;
+import io.github.vvb2060.packageinstaller.core.RemoteDevices;
 import io.github.vvb2060.packageinstaller.core.RootShell;
 import io.github.vvb2060.packageinstaller.core.UpdateChecker;
 import io.github.vvb2060.packageinstaller.installmodel.SettingsUserAction;
@@ -416,6 +417,57 @@ public class MainActivity extends FragmentActivity {
         }
     }
 
+    /** 选完本地安装包之后先问装到哪：本机还是某台电视。 */
+    private void showTargetChooser(Uri uri, String type) {
+        if (currentDialog != null) currentDialog.dismiss();
+        var dialog = CardDialog.create(this);
+        currentDialog = dialog;
+        dialog.icon(R.drawable.ic_install)
+            .title(R.string.install_target_title)
+            .status(R.string.install_target_hint);
+        addTargetRow(dialog, R.drawable.ic_install, getString(R.string.install_target_local),
+            getString(R.string.install_target_local_desc),
+            v -> {
+                dialog.dismiss();
+                launchLocal(uri, type);
+            });
+        for (var device : RemoteDevices.list(this)) {
+            addTargetRow(dialog, R.drawable.ic_power, device.alias, device.address(), v -> {
+                dialog.dismiss();
+                startActivity(new Intent(this, RemoteInstallActivity.class)
+                    .putExtra(RemoteInstallActivity.EXTRA_URI, uri.toString())
+                    .putExtra(RemoteInstallActivity.EXTRA_DEVICE_ID, device.id));
+            });
+        }
+        dialog.button(getString(R.string.remote_devices_manage), R.style.Button_Pill_Outline,
+            v -> {
+                dialog.dismiss();
+                startActivity(new Intent(this, DevicesActivity.class));
+            });
+        dialog.button(getString(android.R.string.cancel), R.style.Button_Pill_Outline,
+            v -> dialog.dismiss());
+        dialog.show();
+    }
+
+    private void addTargetRow(CardDialog dialog, int icon, String title, String note,
+                              View.OnClickListener listener) {
+        var row = getLayoutInflater().inflate(R.layout.item_action_row,
+            dialog.contentView(), false);
+        ((ImageView) row.findViewById(R.id.action_icon)).setImageResource(icon);
+        ((TextView) row.findViewById(R.id.action_label)).setText(title);
+        ((TextView) row.findViewById(R.id.action_note)).setText(note);
+        row.setOnClickListener(listener);
+        dialog.addContent(row);
+    }
+
+    private void launchLocal(Uri uri, String type) {
+        var intent = new Intent(this, InstallLaunch.class)
+            .setAction(Intent.ACTION_VIEW)
+            .setDataAndType(uri, type != null ? type : "application/octet-stream")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivity(intent);
+    }
+
     private void pickApk() {
         var intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
@@ -438,11 +490,7 @@ public class MainActivity extends FragmentActivity {
         if (data == null || data.getData() == null) return;
         var uri = data.getData();
         var type = getContentResolver().getType(uri);
-        var intent = new Intent(this, InstallLaunch.class)
-            .setAction(Intent.ACTION_VIEW)
-            .setDataAndType(uri, type != null ? type : "application/octet-stream")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        startActivity(intent);
+        showTargetChooser(uri, type);
     }
 
     /** 页脚「检查更新」：有新版就弹升级确认。 */
