@@ -17,8 +17,8 @@ android {
     namespace = "io.github.vvb2060.packageinstaller"
     defaultConfig {
         applicationId = "com.hyperosmod.packageinstaller"
-        versionCode = 60
-        versionName = "2.8.0"
+        versionCode = 61
+        versionName = "2.8.1"
     }
     signingConfigs {
         create("release") {
